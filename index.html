@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafbfb">
+  <meta name="description" content="Pouya Mehrzi — Illustration, visual art and art direction. Selected commercial and personal works.">
+  <title>Pouya Mehrzi</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // A non-blocking, first-entry Home reveal; never on direct project deep links.
+    if (/^#?\/?$/.test(location.hash) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('initial-home');
+      setTimeout(()=>{if(!document.documentElement.classList.contains('opening-owned'))document.documentElement.classList.remove('initial-home')},6000);
+    }
+  </script>
+</head>
+<body>
+  <div id="opening" aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to work</a>
+  <div class="shell" id="site">
+    <div class="wash" aria-hidden="true"></div>
+    <div id="clouds" class="clouds" aria-hidden="true"></div>
+    <header class="sidebar">
+      <div class="sidebar-inner">
+        <a class="name" href="#/" aria-label="Pouya Mehrzi — Home">
+          <span class="name-corner" aria-hidden="true"></span>
+          <span class="name-first">Pouya</span>
+          <span class="name-last">Mehrzi</span>
+        </a>
+        <div class="discipline"><span class="discipline-line">Illustration · Visual Art</span><span class="role-line"><span class="role-label">Art Direction</span><span class="role-dots" aria-hidden="true"><i></i><i></i><i></i></span></span></div>
+        <nav class="primary-nav" aria-label="Main navigation">
+          <a href="#/commercial" data-nav="commercial">Commercial</a>
+          <a href="#/personal" data-nav="personal">Personal</a>
+          <a href="#/about" data-nav="about">About</a>
+          <a href="#/contact" data-nav="contact">Contact</a>
+        </nav>
+        <div id="audio-control">
+          <button type="button" id="sound-toggle" aria-label="Enable sound" aria-pressed="false" title="Enable sound">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9h4l5-4v14l-5-4H4z"/>
+              <g class="sound-waves"><path d="M16 9c2 1.5 2 4.5 0 6M19 6c4 3 4 9 0 12"/></g>
+              <g class="sound-muted"><path d="m16 10 5 5m0-5-5 5"/></g>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <dialog id="lightbox" class="lightbox" aria-label="Full image">
+    <div class="lightbox-toolbar"><span class="lightbox-title"></span><div class="lightbox-controls"><button type="button" class="zoom-toggle" aria-label="Toggle actual-size viewing" aria-pressed="false">100%</button><button type="button" class="close" aria-label="Close image">×</button></div></div>
+    <div class="lightbox-stage"><img alt=""></div>
+  </dialog>
+  <script src="data.js"></script>
+  <script src="cloud-data.js"></script>
+  <script src="sound.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
