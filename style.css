@@ -426,3 +426,9 @@ h1,h2,h3{font-family:Manrope,Inter,sans-serif;letter-spacing:.035em;color:var(--
  .lightbox.has-image-nav:not(.natural) .lightbox-stage{padding:8px 10px 64px}
  .lightbox.has-image-nav:not(.natural) img{max-height:calc(100dvh - 132px)}
 }
+
+/* Keep the viewer responsive while a new image downloads. */
+.lightbox-stage{position:relative}
+.lightbox-stage.is-loading img{visibility:hidden}
+.lightbox-status{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px;max-width:80vw;color:#e0e0e0;font-size:13px;text-align:center;pointer-events:none}
+.lightbox-status[hidden]{display:none}

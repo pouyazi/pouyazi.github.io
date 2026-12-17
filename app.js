@@ -64,7 +64,8 @@ function imageMarkup(image,alt,opts=''){
 // source-derived image is still used for large screens and the zoom viewer.
 function responsiveImage(image,alt,opts,sizes){
  const g=image.gallery;
- if(!g||window.INLINE_ASSETS)return imageMarkup(image,alt,opts);
+ if(!g||g.width>=image.width||window.INLINE_ASSETS)return imageMarkup(image,alt,opts);
+ if(slowConnection())return imageMarkup(g,alt,opts);
  const srcset=g.src+' '+g.width+'w, '+image.src+' '+image.width+'w';
  return '<img src="'+attr(g.src)+'" srcset="'+attr(srcset)+'" sizes="'+attr(sizes)+'" width="'+image.width+'" height="'+image.height+'" alt="'+attr(alt)+'" decoding="async" '+opts+'>';
 }
@@ -112,8 +113,9 @@ function videoMarkup(v,title,group){
  if(!mediaAvailable(v.video)) return '<div class="video-unavailable">'+imageMarkup(v.image,title)+'<span>Full video is available in the local site bundle.</span></div>';
  const vertical=v.image.height>v.image.width, loop=group==='moving-illustrations';
  const q=D.videoQualities?.[v.video.split('/').pop()];
- const select=q?'<label class="player-select"><span>Quality</span><select data-quality aria-label="Playback quality"><option value="'+attr(v.video)+'">Original · '+q.original+'p</option><option value="'+attr(q.src)+'">Data saver · '+q.low+'p</option></select></label>':'';
- return '<div class="video-player"><video controls playsinline preload="none" poster="'+attr(asset(v.image.src))+'" '+(vertical?'data-vertical ':'')+(loop?'loop ':'')+'aria-label="'+attr(title)+'"><source src="'+attr(asset(v.video))+'" type="video/mp4"></video><div class="player-options"><button type="button" class="loop-button" data-loop aria-pressed="'+loop+'" title="Toggle repeat"><span aria-hidden="true">↻</span> Loop</button>'+select+'<label class="player-select"><span>Speed</span><select data-speed aria-label="Playback speed">'+[.5,1,1.25,1.5,2].map(n=>'<option value="'+n+'"'+(n===1?' selected':'')+'>'+n+'×</option>').join('')+'</select></label></div></div>';
+ const economy=q&&slowConnection(), playback=economy?q.src:v.video;
+ const select=q?'<label class="player-select"><span>Quality</span><select data-quality aria-label="Playback quality"><option value="'+attr(v.video)+'">High quality · '+q.original+'p</option><option value="'+attr(q.src)+'"'+(economy?' selected':'')+'>Data saver · '+q.low+'p</option></select></label>':'';
+ return '<div class="video-player"><video controls playsinline preload="none" poster="'+attr(asset(v.image.gallery?.src||v.image.src))+'" '+(vertical?'data-vertical ':'')+(loop?'loop ':'')+'aria-label="'+attr(title)+'"><source src="'+attr(asset(playback))+'" type="video/mp4"></video><div class="player-options"><button type="button" class="loop-button" data-loop aria-pressed="'+loop+'" title="Toggle repeat"><span aria-hidden="true">↻</span> Loop</button>'+select+'<label class="player-select"><span>Speed</span><select data-speed aria-label="Playback speed">'+[.5,1,1.25,1.5,2].map(n=>'<option value="'+n+'"'+(n===1?' selected':'')+'>'+n+'×</option>').join('')+'</select></label></div></div>';
 }
 function relatedVideos(slug,group,extra){
  const entries=videoEntries(slug,group);if(group==='characters')return '';
@@ -146,7 +148,7 @@ function collectionImages(group){
  return (D.archives[group]||[]).flatMap(({slug})=>{
   const p=projectForGroup(slug,group),list=[];
   if(!p)return list;
-  const add=(image,title)=>{if(image?.src)list.push({slug,src:image.src,title});};
+  const add=(image,title)=>{if(image?.src)list.push({slug,src:image.src,preview:image.gallery?.src||image.src,title});};
   if(p.kind==='still'){add(p.image,p.title);return list;}
   if(p.kind!=='video')add(p.detailImage||p.image,p.title);
   p.boards?.forEach((b,i)=>add(b.image,p.title+(b.year?' — '+b.year:'')+' · '+(i+2)));
@@ -259,7 +261,7 @@ function cloudFor(route,slug,theme){
 }
 function animate(ms){
  requestAnimationFrame(animate);
- if(reduced.matches||document.hidden||ms-lastT<50)return;
+ if(reduced.matches||document.hidden||dlg.open||ms-lastT<50)return;
  lastT=ms;const t=ms*.00036;
  for(const {el,p,i} of cloudFrames){el.setAttribute('d',pathD(p.points,t,i,p.amp??1));el.setAttribute('stroke-opacity',(p.alpha+.035*Math.sin(t+i*1.9)).toFixed(3))}
 }
@@ -539,17 +541,97 @@ main.addEventListener('change',e=>{
 const dlg=$('#lightbox'),viewerStage=dlg.querySelector('.lightbox-stage'),viewerImage=viewerStage.querySelector('img');
 const viewerPrev=dlg.querySelector('.lightbox-prev'),viewerNext=dlg.querySelector('.lightbox-next'),viewerZoom=dlg.querySelector('.zoom-toggle');
 let viewerEntries=[],viewerIndex=0,swipeStart=null,suppressViewerClickUntil=0;
-function setViewerZoom(natural){
+const viewerStatus=viewerStage.querySelector('.lightbox-status');
+let viewerRequest=0,prefetchTimer=0,prefetchImage=null,prefetchURL='',upgradeTimer=0,upgradeImage=null;
+const prefetchSeen=new Set();
+function slowConnection(){
+ const c=navigator.connection;
+ return !!(c?.saveData||['slow-2g','2g','3g'].includes(c?.effectiveType));
+}
+function viewerPreview(entry){return asset(entry.preview||entry.src);}
+function cancelViewerPrefetch(){
+ clearTimeout(prefetchTimer);prefetchTimer=0;
+ if(prefetchImage){prefetchImage.onload=prefetchImage.onerror=null;prefetchImage.removeAttribute('src');prefetchImage=null;}
+ prefetchURL='';
+}
+function queueViewerPrefetch(){
+ if(!dlg.open||slowConnection()||dlg.classList.contains('natural'))return;
+ const next=viewerEntries[viewerIndex+1];if(!next)return;
+ const url=viewerPreview(next);
+ if(prefetchSeen.has(url)||prefetchURL===url)return;
+ cancelViewerPrefetch();
+ prefetchTimer=setTimeout(()=>{
+  if(!dlg.open||slowConnection()||viewerStage.classList.contains('is-loading'))return;
+  const img=new Image();prefetchImage=img;prefetchURL=url;
+  img.fetchPriority='low';img.decoding='async';
+  img.onload=()=>{prefetchSeen.add(url);if(prefetchImage===img){prefetchImage=null;prefetchURL='';}};
+  img.onerror=()=>{if(prefetchImage===img){prefetchImage=null;prefetchURL='';}};
+  img.src=url;
+ },180);
+}
+function cancelViewerUpgrade(){
+ clearTimeout(upgradeTimer);upgradeTimer=0;
+ if(upgradeImage){upgradeImage.onload=upgradeImage.onerror=null;upgradeImage.removeAttribute('src');upgradeImage=null;}
+}
+function queueViewerUpgrade(request){
+ const entry=viewerEntries[viewerIndex];
+ if(!entry||!dlg.open||slowConnection()||dlg.classList.contains('natural')||entry.preview===entry.src||!entry.preview)return;
+ const full=asset(entry.src), rect=viewerImage.getBoundingClientRect();
+ if(viewerImage.src===new URL(full,document.baseURI).href)return;
+ const dpr=window.devicePixelRatio||1;
+ if(rect.width*dpr<=viewerImage.naturalWidth*1.2&&rect.height*dpr<=viewerImage.naturalHeight*1.2)return;
+ clearTimeout(upgradeTimer);
+ upgradeTimer=setTimeout(()=>{
+  if(request!==viewerRequest||!dlg.open||document.hidden||slowConnection())return;
+  const img=new Image();upgradeImage=img;img.fetchPriority='low';img.decoding='async';
+  img.onload=()=>{
+   if(request!==viewerRequest||!dlg.open||upgradeImage!==img)return;
+   upgradeImage=null;viewerImage.onload=viewerImage.onerror=null;
+   viewerImage.src=full; // the already downloaded file replaces the preview without an interruption
+  };
+  img.onerror=()=>{if(upgradeImage===img)upgradeImage=null;};
+  img.src=full;
+ },1500);
+}
+function setViewerSource(url){
+ cancelViewerUpgrade();
+ const request=++viewerRequest;
+ const resolved=new URL(url,document.baseURI).href;
+ if(viewerImage.src===resolved&&viewerImage.complete&&viewerImage.naturalWidth){
+  viewerStage.classList.remove('is-loading');viewerStatus.hidden=true;queueViewerPrefetch();queueViewerUpgrade(request);return;
+ }
+ viewerStage.classList.add('is-loading');viewerStatus.textContent='Loading image…';viewerStatus.hidden=false;
+ const loaded=()=>{
+  if(request!==viewerRequest)return;
+  viewerStage.classList.remove('is-loading');viewerStatus.hidden=true;queueViewerPrefetch();queueViewerUpgrade(request);
+ };
+ const failed=()=>{
+  if(request!==viewerRequest)return;
+  viewerStatus.textContent='Image could not load. Select Fit or try again.';
+ };
+ viewerImage.onload=loaded;viewerImage.onerror=failed;
+ viewerImage.src=url;
+ if(viewerImage.complete&&viewerImage.naturalWidth)loaded();
+}
+function setViewerZoom(natural,load=true){
  dlg.classList.toggle('natural',natural);
  viewerZoom.textContent=natural?'Fit':'100%';
  viewerZoom.setAttribute('aria-pressed',String(natural));
  if(!natural){dlg.scrollTop=0;dlg.scrollLeft=0;}
+ const entry=viewerEntries[viewerIndex];
+ if(load&&dlg.open&&entry){
+  cancelViewerPrefetch();
+  const full=asset(entry.src), alreadyFull=viewerImage.src===new URL(full,document.baseURI).href&&viewerImage.complete&&viewerImage.naturalWidth;
+  setViewerSource(natural||alreadyFull?full:viewerPreview(entry));
+ }
 }
-function showViewerImage(){
+function showViewerImage(preferred=null){
  const entry=viewerEntries[viewerIndex];if(!entry)return;
- setViewerZoom(false);
+ setViewerZoom(false,false);
  viewerImage.alt=entry.title;
- viewerImage.src=asset(entry.src);
+ const target=preferred||viewerPreview(entry);
+ if(prefetchURL!==target)cancelViewerPrefetch();
+ setViewerSource(target);
  dlg.querySelector('.lightbox-title').textContent=entry.title;
  const hasNav=viewerEntries.length>1;
  dlg.classList.toggle('has-image-nav',hasNav);
@@ -561,7 +643,10 @@ function openImageViewer(trigger){
  const detail=trigger.closest('.detail-page'),slug=detail?.dataset.workSlug||'',group=detail?.dataset.collection||'';
  ({entries:viewerEntries,index:viewerIndex}=detailImageSelection(group,slug,trigger.dataset.zoom,trigger.dataset.alt));
  swipeStart=null;suppressViewerClickUntil=0;
- showViewerImage();dlg.showModal();
+ const source=trigger.querySelector('img'),entry=viewerEntries[viewerIndex];
+ const full=entry?asset(entry.src):'';
+ const ready=source?.complete&&source.naturalWidth&&full&&source.currentSrc===new URL(full,document.baseURI).href;
+ dlg.showModal();showViewerImage(ready?full:null);
  dlg.querySelector('.close').focus({preventScroll:true});
 }
 function stepViewer(dir){
@@ -595,7 +680,8 @@ dlg.addEventListener('click',e=>{
 });
 dlg.addEventListener('close',()=>{
  if(dlg.open)return;
- setViewerZoom(false);dlg.classList.remove('has-image-nav');
+ setViewerZoom(false,false);dlg.classList.remove('has-image-nav');
+ cancelViewerPrefetch();cancelViewerUpgrade();++viewerRequest;viewerImage.onload=viewerImage.onerror=null;viewerStatus.hidden=true;viewerStage.classList.remove('is-loading');
  viewerImage.removeAttribute('src');viewerEntries=[];viewerIndex=0;swipeStart=null;
  viewerPrev.hidden=viewerNext.hidden=true;
 });
