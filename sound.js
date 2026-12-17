@@ -12,28 +12,32 @@ const palette={
  contact:{offset:4.5,high:.7,low:-.7,volume:.47}
 };
 let theme='home',enabled=false,loading=false,ctx=null,source=null,clickBuffer=null,
-    musicGain=null,clickGain=null,low=null,high=null,loadData=null,prepare=null,suspendTimer=0;
+    musicGain=null,clickGain=null,low=null,high=null,loadData=null,prepare=null,suspendTimer=0,attempt=0,failed=false,clickPrepare=null;
 function updateButton(){
  button.setAttribute('aria-pressed',String(enabled));
- const label=loading?'Loading sound. Click to cancel':enabled?'Mute sound':'Enable sound';
+ const label=loading?'Loading sound. Click to cancel':enabled?'Mute sound':failed?'Sound unavailable. Click to retry':'Enable sound';
  button.setAttribute('aria-label',label);button.title=label;
  button.classList.toggle('is-loading',loading);
 }
+// Use original binary audio rather than downloading a large base64 script.
+function audioBytes(url){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ return fetch(url,{signal:controller.signal,cache:'default'}).then(r=>{
+  if(!r.ok)throw Error('Audio download failed');
+  return r.arrayBuffer();
+ }).finally(()=>clearTimeout(timer));
+}
 function data(){
- if(window.PORTFOLIO_AUDIO_DATA)return Promise.resolve(window.PORTFOLIO_AUDIO_DATA);
- if(!loadData)loadData=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='assets/audio/audio-data.js';
-  script.onload=()=>window.PORTFOLIO_AUDIO_DATA?resolve(window.PORTFOLIO_AUDIO_DATA):reject(Error('Audio data unavailable'));
-  script.onerror=()=>{script.remove();reject(Error('Audio loading failed'))};
-  document.head.append(script);
- }).catch(e=>{loadData=null;throw e});
+ if(!loadData)loadData=audioBytes('assets/audio/ambient-loop.mp3').catch(e=>{loadData=null;throw e;});
  return loadData;
 }
-function decode(b64){
- const raw=atob(b64),bytes=new Uint8Array(raw.length);
- for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
- return ctx.decodeAudioData(bytes.buffer);
-}
+// Warm only on explicit pointer intent, never compete with the initial gallery.
+let warmTimer=0;
+button.addEventListener('pointerenter',()=>{
+ if(navigator.connection?.saveData||['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType)||navigator.onLine===false)return;
+ warmTimer=setTimeout(()=>data().catch(()=>{}),250);
+});
+button.addEventListener('pointerleave',()=>clearTimeout(warmTimer));
 function playingVideo(){return [...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended)}
 function ramp(param,value,seconds=.35){
  const t=ctx.currentTime;
@@ -59,11 +63,8 @@ async function start(){
  }
  // Call resume within the user gesture, before asynchronous asset loading.
  const resume=ctx.resume();
- if(!prepare)prepare=data().then(async d=>{
-  const [buffer,click]=await Promise.all([decode(d.loop),decode(d.click)]);
-  clickBuffer=click;
-  return buffer;
- }).catch(e=>{prepare=null;throw e});
+ if(!clickPrepare)clickPrepare=audioBytes('assets/audio/ambient-click.wav').then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>{clickBuffer=buffer;}).catch(()=>{clickPrepare=null;});
+ if(!prepare)prepare=data().then(bytes=>ctx.decodeAudioData(bytes.slice(0))).catch(e=>{prepare=null;loadData=null;throw e;});
  const [,buffer]=await Promise.all([resume,prepare]);
  if(!enabled)return;
  if(!source){
@@ -74,14 +75,15 @@ async function start(){
  mix(.8);
 }
 async function toggle(){
+ const current=++attempt;
  if(enabled){
   enabled=false;loading=false;clearTimeout(suspendTimer);mix(.25);updateButton();
   suspendTimer=setTimeout(()=>{if(!enabled&&ctx?.state==='running')ctx.suspend().catch(()=>{})},320);
   return;
  }
- enabled=true;loading=!source;clearTimeout(suspendTimer);updateButton();
- try{await start();loading=false;updateButton()}
- catch(err){enabled=false;loading=false;mix(.12);updateButton();console.warn('Sound unavailable:',err)}
+ enabled=true;failed=false;loading=!source;clearTimeout(suspendTimer);updateButton();
+ try{await start();if(current===attempt){loading=false;updateButton();}}
+ catch(err){if(current!==attempt)return;enabled=false;failed=true;loading=false;mix(.12);updateButton();console.warn('Sound unavailable:',err)}
 }
 function click(){
  if(!enabled||!clickBuffer||!ctx||ctx.state!=='running'||document.hidden||playingVideo())return;
