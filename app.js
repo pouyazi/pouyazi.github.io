@@ -29,10 +29,31 @@ function galleryCards(key,group){
  const index=groupKeys[key]?.indexOf(group);
  return index>=0?D[key][index].cards:D[key]?.flatMap(g=>g.cards)||[];
 }
+function groupFor(slug,preferred=''){
+ const p=P[slug]; if(!p)return '';
+ const keys=groupKeys[p.category]||[];
+ if(keys.includes(preferred)&&D.archives[preferred]?.some(c=>c.slug===slug))return preferred;
+ if(p.back==='Visual Identity & Logo Motion')return 'identity';
+ if(p.back==='Illustration & Character Design')return 'characters';
+ return keys.find(k=>D.archives[k]?.some(c=>c.slug===slug))||'';
+}
+function workHref(slug,group='',extra=null){
+ return '#/work/'+slug+(extra!==null?'/video/'+extra:'')+(group?'?collection='+encodeURIComponent(group):'');
+}
 function getContext(card){
- const group=card.closest('[data-group]')?.dataset.group||'';
- const fallback=active;
- return {key:fallback,group,scroll:window.scrollY,slug:card.dataset.card,order:[...new Set(galleryCards(fallback,group).map(c=>c.slug))]};
+ const group=groupFor(card.dataset.card,card.closest('[data-group]')?.dataset.group||'');
+ return {key:active,group,scroll:window.scrollY,slug:card.dataset.card,order:(D.archives[group]||[]).map(c=>c.slug)};
+}
+function videoEntries(slug,group){
+ const p=P[slug];if(!p)return [];
+ const all=p.kind==='video'?[{slug,extra:null,title:p.title,media:p}]:[];
+ if(group!=='characters')p.extras?.forEach((e,i)=>{if(e.video)all.push({slug,extra:i,title:p.title+' — '+e.title,media:e})});
+ return all;
+}
+function workOrder(group){
+ return (D.archives[group]||[]).flatMap(c=>{
+ const p=P[c.slug];return [{slug:c.slug,extra:null,title:p.title},...videoEntries(c.slug,group).filter(e=>e.extra!==null)];
+ });
 }
 function asset(url){return window.INLINE_ASSETS?.[url] || url;}
 function mediaAvailable(url){return !inline || inline.includes(url);}
@@ -56,12 +77,12 @@ function cardImage(image,alt,opts,c,home){
 function footer(y){
  return '<footer class="footer"'+(y?' style="--footer:'+y+'"':'')+'><span>© Pouya Mehrzi</span><span>Commercial Work &nbsp;/&nbsp; Personal Art</span></footer>';
 }
-function cardMarkup(c,i,home=false){
+function cardMarkup(c,i,home=false,group=''){
  const p=P[c.slug],im=c.image||p.image;
  const play=p.kind==='video' || c.play===true;
  const meta=c.meta??p.meta;
  const style=Number.isFinite(c.x)?' style="--x:'+c.x+';--y:'+c.y+';--w:'+c.w+'"':'';
- return '<a class="project-card" href="#/work/'+p.slug+'"'+style+' data-card="'+attr(p.slug)+'" data-kind="'+attr(p.kind)+'" aria-label="'+attr([p.title,meta,play?'Video':''].filter(Boolean).join(' · '))+'"><figure><div class="media">'+cardImage(im,p.title,i<3?'fetchpriority="high"':'loading="lazy"',c,home)+'<span class="corner" data-pref="'+attr(c.corner)+'" data-pos="'+attr(c.corner)+'" aria-hidden="true"></span>'+(play?'<span class="play-mark" aria-hidden="true"></span>':'')+'</div><figcaption class="caption"><span class="caption-title">'+esc(p.title)+'</span>'+(meta?'<span class="caption-meta">'+esc(meta)+'</span>':'')+'</figcaption></figure></a>';
+ return '<a class="project-card" href="'+workHref(p.slug,groupFor(p.slug,group))+'"'+style+' data-card="'+attr(p.slug)+'" data-kind="'+attr(p.kind)+'" aria-label="'+attr([p.title,meta,play?'Video':''].filter(Boolean).join(' · '))+'"><figure><div class="media">'+cardImage(im,p.title,i<3?'fetchpriority="high"':'loading="lazy"',c,home)+'<span class="corner" data-pref="'+attr(c.corner)+'" data-pos="'+attr(c.corner)+'" aria-hidden="true"></span>'+(play?'<span class="play-mark" aria-hidden="true"></span>':'')+'</div><figcaption class="caption"><span class="caption-title">'+esc(p.title)+'</span>'+(meta?'<span class="caption-meta">'+esc(meta)+'</span>':'')+'</figcaption></figure></a>';
 }
 function landing(route){
  if(route==='home')return '<div class="page editorial home-page" style="--height:2145"><h1 class="sr-only">Selected Work</h1><div class="card-grid home-grid">'+D.home.map((c,i)=>cardMarkup(c,i,true)).join('')+'</div>'+footer(2075)+'</div>';
@@ -69,16 +90,16 @@ function landing(route){
  const jumps='<nav class="section-jumps" aria-label="Collections">'+keys.map(k=>'<button type="button" data-jump="'+k+'">'+esc(groupShort[k])+'</button>').join('')+'</nav>';
  return '<div class="page editorial '+route+'-page" style="--height:'+h+'"><h1 class="page-title">'+(route==='commercial'?'Commercial':'Personal')+'</h1>'+jumps+D[route].map((g,n)=>{
   const k=keys[n],more=D.archives[k]?.length>g.cards.length?'<a class="collection-link" href="#/'+route+'/'+k+'">View All '+D.archives[k].length+' <span aria-hidden="true">→</span></a>':'';
-  return '<section class="gallery-group" data-group="'+k+'" aria-labelledby="group-'+k+'"><div class="gallery-heading" style="--y:'+g.y+'"><h2 id="group-'+k+'" class="section-heading">'+esc(g.title)+'</h2>'+more+'</div><div class="card-grid">'+g.cards.map((c,i)=>cardMarkup(c,i+n*100)).join('')+'</div></section>';
+  return '<section class="gallery-group" data-group="'+k+'" aria-labelledby="group-'+k+'"><div class="gallery-heading" style="--y:'+g.y+'"><h2 id="group-'+k+'" class="section-heading">'+esc(g.title)+'</h2>'+more+'</div><div class="card-grid">'+g.cards.map((c,i)=>cardMarkup(c,i+n*100,false,k)).join('')+'</div></section>';
  }).join('')+footer(route==='commercial'?2210:2175)+'</div>';
 }
 function archivePage(cat,key){
  const cards=D.archives[key],title=D[cat][groupKeys[cat].indexOf(key)].title,label=cat==='commercial'?'Commercial':'Personal';
- return '<div class="page simple-page archive-page"><a class="breadcrumb" href="#/'+cat+'" data-gallery-return>← &nbsp; '+label+'</a><div class="archive-heading"><h1>'+esc(title)+'</h1><span class="archive-count">'+cards.length+' Works</span></div><div class="archive-grid" data-group="'+key+'">'+cards.map((c,i)=>cardMarkup(c,i)).join('')+'</div><a class="archive-return" href="#/'+cat+'" data-gallery-return>← &nbsp; '+label+'</a>'+footer()+'</div>';
+ return '<div class="page simple-page archive-page"><a class="breadcrumb" href="#/'+cat+'" data-gallery-return>← &nbsp; '+label+'</a><div class="archive-heading"><h1>'+esc(title)+'</h1><span class="archive-count">'+cards.length+' Works</span></div><div class="archive-grid" data-group="'+key+'">'+cards.map((c,i)=>cardMarkup(c,i,false,key)).join('')+'</div><a class="archive-return" href="#/'+cat+'" data-gallery-return>← &nbsp; '+label+'</a>'+footer()+'</div>';
 }
 function about(){
  const item=(role,detail,date)=>'<div class="resume-item"><h3>'+esc(role)+'</h3><span class="resume-date">'+esc(date)+'</span><p>'+esc(detail)+'</p></div>';
- return '<div class="page simple-page" style="--height:1000"><div class="about-intro"><div><h1>About</h1><p class="intro-copy">I create images, identities and visual narratives<br class="desktop-break"> across commissioned and personal projects.</p></div><div class="portrait"><img src="'+attr(asset('assets/images/portrait.svg'))+'" alt="Self-portrait of Pouya Mehrzi" width="3000" height="3000"></div></div><section class="resume-block"><h2 class="section-heading" style="display:flex;align-items:center;gap:24px">Professional Experience</h2>'+item('Independent Practice','Illustration · Art Direction · Graphic Design · Motion Design','2009 – Present')+item('Senior Illustrator & Art Director','Final Target Advertising Agency · Tehran','2015 – 2020')+item('Illustrator & Storyboard Artist','360 Degrees Advertising Agency · Tehran','2014 – 2015')+'</section><section class="resume-block"><h2 class="section-heading" style="display:flex;align-items:center;gap:24px">Education</h2>'+item('B.A. in Graphic Design','Soore University · Tehran','2006 – 2011')+'</section>'+footer()+'</div>';
+ return '<div class="page simple-page" style="--height:1000"><div class="about-intro"><div><h1>About</h1><p class="intro-copy">I create images, identities and visual narratives<br class="desktop-break"> across commissioned and personal projects.</p></div><div class="portrait"><img src="'+attr(asset('assets/images/portrait-sharp.png'))+'" alt="Self-portrait of Pouya Mehrzi" width="1000" height="1000"></div></div><section class="resume-block"><h2 class="section-heading" style="display:flex;align-items:center;gap:24px">Professional Experience</h2>'+item('Independent Practice','Illustration · Art Direction · Graphic Design · Motion Design','2009 – Present')+item('Senior Illustrator & Art Director','Final Target Advertising Agency · Tehran','2015 – 2020')+item('Illustrator & Storyboard Artist','360 Degrees Advertising Agency · Tehran','2014 – 2015')+'</section><section class="resume-block"><h2 class="section-heading" style="display:flex;align-items:center;gap:24px">Education</h2>'+item('B.A. in Graphic Design','Soore University · Tehran','2006 – 2011')+'</section>'+footer()+'</div>';
 }
 function contact(){
  const link=(name,user,url)=>'<a href="'+attr(url)+'" target="_blank" rel="noopener noreferrer"><span>'+esc(name)+'<span class="external" aria-hidden="true">↗</span></span><small>'+esc(user)+'</small></a>';
@@ -87,40 +108,58 @@ function contact(){
 function zoom(image,title,mode='main'){
  return '<button class="image-zoom" data-zoom="'+attr(image.src)+'" data-alt="'+attr(title)+'" aria-label="View full image: '+attr(title)+'">'+responsiveImage(image,title,mode==='secondary'?'loading="lazy"':'fetchpriority="high"',mode==='still'?'(max-width: 580px) 88vw, (max-width: 1050px) 70vw, (min-width: 1600px) 720px, 47vw':'(max-width: 1050px) 88vw, (min-width: 1600px) 1170px, 74vw')+'<span class="view-full">View Full Image <span aria-hidden="true">↗</span></span></button>';
 }
-function videoMarkup(v,title){
+function videoMarkup(v,title,group){
  if(!mediaAvailable(v.video)) return '<div class="video-unavailable">'+imageMarkup(v.image,title)+'<span>Full video is available in the local site bundle.</span></div>';
- const vertical=v.image.height>v.image.width;
- return '<video controls playsinline preload="none" poster="'+attr(asset(v.image.src))+'" '+(vertical?'data-vertical':'')+' aria-label="'+attr(title)+'"><source src="'+attr(asset(v.video))+'" type="video/mp4"></video>';
+ const vertical=v.image.height>v.image.width, loop=group==='moving-illustrations';
+ const q=D.videoQualities?.[v.video.split('/').pop()];
+ const select=q?'<label class="player-select"><span>Quality</span><select data-quality aria-label="Playback quality"><option value="'+attr(v.video)+'">Original · '+q.original+'p</option><option value="'+attr(q.src)+'">Data saver · '+q.low+'p</option></select></label>':'';
+ return '<div class="video-player"><video controls playsinline preload="none" poster="'+attr(asset(v.image.src))+'" '+(vertical?'data-vertical ':'')+(loop?'loop ':'')+'aria-label="'+attr(title)+'"><source src="'+attr(asset(v.video))+'" type="video/mp4"></video><div class="player-options"><button type="button" class="loop-button" data-loop aria-pressed="'+loop+'" title="Toggle repeat"><span aria-hidden="true">↻</span> Loop</button>'+select+'<label class="player-select"><span>Speed</span><select data-speed aria-label="Playback speed">'+[.5,1,1.25,1.5,2].map(n=>'<option value="'+n+'"'+(n===1?' selected':'')+'>'+n+'×</option>').join('')+'</select></label></div></div>';
 }
-function details(slug){
+function relatedVideos(slug,group,extra){
+ const entries=videoEntries(slug,group);if(group==='characters')return '';
+ const reels=['visual-storytelling','characters-and-worlds','graphic-thinking'];
+ const family=reels.includes(slug)?reels:group==='storytelling'?[]:(D.archives[group]||[]).map(c=>c.slug);
+ const own=entries.filter(e=>e.extra!==extra);
+ const others=family.filter(k=>k!==slug).flatMap(k=>videoEntries(k,group));
+ const items=(extra===null&&P[slug].kind!=='video'?own:own.length?own:[...others]).filter(e=>e.slug!==slug||e.extra!==extra);
+ if(!items.length)return '';
+ const orientation=e=>{
+  const {width,height}=e.media.image,ratio=width/height;
+  return ratio<.93?'portrait':ratio<1.25?'square':'landscape';
+ };
+ const mixed=items.some(e=>orientation(e)!=='landscape');
+ return '<section class="related-videos"><h2>Related videos</h2><div class="related-grid'+(mixed?' is-mixed':'')+'">'+items.map(e=>{
+  const o=orientation(e), sizes=o==='portrait'?'(max-width:580px) 31vw, 15vw':o==='square'?'(max-width:580px) 44vw, 21vw':'(max-width:580px) 44vw, 28vw';
+  return '<a class="related-card" data-orientation="'+o+'" href="'+workHref(e.slug,group,e.extra)+'"><div class="related-media">'+responsiveImage(e.media.image,e.title,'loading="lazy"',sizes)+'<span class="play-mark" aria-hidden="true"></span></div><span>'+esc(e.slug===slug&&e.extra!==null?e.media.title:e.title)+'</span></a>';
+ }).join('')+'</div></section>';
+}
+function details(slug,requestedGroup='',extra=null){
  let p=P[slug]; if(!p)return null;
- const cat=p.category==='personal'?'Personal':'Commercial';
- const context=galleryContext&&galleryContext.order.includes(slug)?galleryContext:null;
+ const group=groupFor(slug,requestedGroup||galleryContext?.group), backKey=p.category+'/'+group;
+ const order=workOrder(group),i=order.findIndex(w=>w.slug===slug&&w.extra===extra);
+ const selected=extra!==null?p.extras?.[extra]:null;
  // The two Goro cards share one project, but lead with the selected discipline.
- if(slug==='goro'&&context?.group==='characters'){
+ if(slug==='goro'&&group==='characters'&&!selected){
   const character=p.extras[0];
-  p={...p,meta:'Character Design',image:character.image,copy:character.copy,credits:'',extras:[{title:'Visual Identity',image:p.image,copy:p.copy+' · '+p.credits},...p.extras.slice(1)]};
+  p={...p,meta:'Character Design',image:character.image,copy:character.copy,credits:'',extras:[{title:'Visual Identity',image:p.image,copy:p.copy+' · '+p.credits},...p.extras.slice(1).filter(e=>!e.video)]};
  }
- const commercialGroup=groupKeys.commercial.find(k=>D.archives[k]?.some(c=>c.slug===slug));
- const fallbackKey=p.category==='personal'&&p.kind==='still'?'personal/'+(p.back==='Earlier Works'?'earlier-works':'illustrations'):p.category==='commercial'&&p.archiveOnly&&commercialGroup?'commercial/'+commercialGroup:p.category;
- const backKey=context?.key||fallbackKey;
- const order=context?.order||(archiveRoute(fallbackKey)?D.archives[fallbackKey.split('/')[1]].map(c=>c.slug):p.category==='personal'?D.personal[1].cards.map(c=>c.slug):commercialOrder);
- const i=order.indexOf(slug);
- const backTitle=galleryLabel(backKey)+(context?.group&&!backKey.includes('/')?' / '+groupShort[context.group]:!context&&backKey==='commercial'&&p.back?' / '+p.back:'');
- const meta=[p.detailYearLabel??p.year,p.meta&&p.meta!==String(p.year)?p.meta:null,p.detailSubtitle??p.subtitle].filter(Boolean);
+ const galleryLink='<a class="detail-gallery-link" href="'+routeHash(backKey)+'">Explore '+esc(groupShort[group]||'collection')+' <span aria-hidden="true">→</span></a>';
+ const meta=[p.detailYearLabel??selected?.year??p.year,p.meta&&p.meta!==String(p.year)?p.meta:null,p.detailSubtitle??p.subtitle].filter(Boolean);
  const identityLabel=p.client?'Client':p.contextLabel;
- const intro=(identityLabel?'<p class="detail-context">'+esc(identityLabel)+'</p>':'')+'<h1>'+esc(p.detailTitle||p.title)+'</h1>'+(meta.length?'<p class="detail-meta">'+meta.map(esc).join(' · ')+'</p>':'');
- const copy='<p class="detail-copy">'+esc(p.copy)+'</p>'+(p.agency?'<p class="detail-credits">Agency: '+esc(p.agency)+'</p>':'')+(p.credits?'<p class="detail-credits">'+esc(p.credits)+'</p>':'');
- const contribution=p.copy?'<section class="contribution"><h2 class="contribution-title">'+(p.category==='personal'?'Process':'My Contribution')+'</h2>'+copy+'</section>':p.credits?'<p class="detail-credits">'+esc(p.credits)+'</p>':'';
+ const intro=(identityLabel?'<p class="detail-context">'+esc(identityLabel)+'</p>':'')+'<h1>'+esc(selected?p.title+' — '+selected.title:p.detailTitle||p.title)+'</h1>'+(meta.length?'<p class="detail-meta">'+meta.map(esc).join(' · ')+'</p>':'');
+ const copy='<p class="detail-copy">'+esc(selected?.copy||p.copy)+'</p>'+(p.agency?'<p class="detail-credits">Agency: '+esc(p.agency)+'</p>':'')+(p.credits?'<p class="detail-credits">'+esc(p.credits)+'</p>':'');
+ const contribution=(p.copy||selected?.copy?'<section class="contribution"><h2 class="contribution-title">'+(p.category==='personal'?'Process':'My Contribution')+'</h2>'+copy+'</section>':p.credits?'<p class="detail-credits">'+esc(p.credits)+'</p>':'')+galleryLink;
  const fullImage=p.detailImage||p.image;
  const variedYears=p.boards?.some(b=>b.year&&b.year!==p.primaryBoardYear);
  const boardLabel=y=>variedYears&&y?'<h2 class="board-year">'+esc(y)+'</h2>':'';
  const boardGallery=p.boards?.length?'<div class="project-boards">'+p.boards.map((b,i)=>'<section>'+boardLabel(b.year&&b.year!==(i?p.boards[i-1].year:p.primaryBoardYear)?b.year:null)+'<div class="detail-hero">'+zoom(b.image,p.title+(b.year?' — '+b.year:'')+' · '+(i+2),'secondary')+'</div></section>').join('')+'</div>':'';
- const track=p.kind==='still'?'<div class="detail-still"><div class="still-intro">'+intro+'</div><div class="artwork">'+zoom(p.image,p.title,'still')+'</div><div class="still-copy">'+contribution+'</div></div>':'<div class="detail-intro">'+intro+'</div>'+
-  boardLabel(p.primaryBoardYear)+'<div class="detail-hero">'+(p.kind==='video'?videoMarkup(p,p.title):zoom(fullImage,p.title))+'</div>'+contribution+boardGallery+
-  (p.extras?.length?'<div class="detail-more">'+p.extras.map(e=>'<section><h2>'+esc(e.title)+(e.year&&String(e.year)!==String(p.year)?' · '+esc(e.year):'')+'</h2><div class="detail-hero">'+(e.video?videoMarkup(e,p.title+' — '+e.title):zoom(e.image,p.title+' — '+e.title,'secondary'))+'</div>'+(e.copy?'<p class="detail-copy">'+esc(e.copy)+'</p>':'')+'</section>').join('')+'</div>':'');
- const link=(j,dir)=>order[j]?'<a class="work-step '+dir+'" href="#/work/'+order[j]+'" aria-label="'+(dir==='prev'?'Previous':'Next')+' work: '+attr(P[order[j]].title)+'"><span class="step-label">'+(dir==='prev'?'← Previous':'Next →')+'</span><span class="step-title">'+esc(P[order[j]].title)+'</span></a>':'<span></span>';
- return '<div class="page simple-page detail-page"><a class="breadcrumb" href="'+routeHash(backKey)+'" data-gallery-return>← &nbsp; '+esc(backTitle)+'</a>'+track+'<nav class="detail-nav" aria-label="Project navigation">'+link(i-1,'prev')+'<a class="detail-back" href="'+routeHash(backKey)+'" data-gallery-return>Back to gallery</a>'+link(i+1,'next')+'</nav>'+footer()+'</div>';
+ const stillExtras=p.extras?.filter(e=>!e.video)||[];
+ const track=selected?'<div class="detail-intro">'+intro+'<a class="detail-parent" href="'+workHref(slug,group)+'">← '+esc(p.title)+'</a></div><div class="detail-hero">'+videoMarkup(selected,selected.title,group)+'</div>'+contribution:
+ p.kind==='still'?'<div class="detail-still"><div class="still-intro">'+intro+'</div><div class="artwork">'+zoom(p.image,p.title,'still')+'</div><div class="still-copy">'+contribution+'</div></div>':'<div class="detail-intro">'+intro+'</div>'+
+  boardLabel(p.primaryBoardYear)+'<div class="detail-hero">'+(p.kind==='video'?videoMarkup(p,p.title,group):zoom(fullImage,p.title))+'</div>'+contribution+boardGallery+
+  (stillExtras.length?'<div class="detail-more">'+stillExtras.map(e=>'<section><h2>'+esc(e.title)+(e.year&&String(e.year)!==String(p.year)?' · '+esc(e.year):'')+'</h2><div class="detail-hero">'+zoom(e.image,p.title+' — '+e.title,'secondary')+'</div>'+(e.copy?'<p class="detail-copy">'+esc(e.copy)+'</p>':'')+'</section>').join('')+'</div>':'');
+ const link=(j,dir)=>order[j]?'<a class="work-step '+dir+'" href="'+workHref(order[j].slug,group,order[j].extra)+'" aria-label="'+(dir==='prev'?'Previous':'Next')+' work: '+attr(order[j].title)+'"><span class="step-label">'+(dir==='prev'?'← Previous':'Next →')+'</span><span class="step-title">'+esc(order[j].title)+'</span></a>':'<span></span>';
+ return '<div class="page simple-page detail-page"><a class="breadcrumb" href="'+routeHash(backKey)+'" data-gallery-return>← &nbsp; '+esc(groupShort[group]||p.category)+'</a>'+track+relatedVideos(slug,group,extra)+'<nav class="detail-nav" aria-label="Project navigation">'+link(i-1,'prev')+'<a class="detail-back" href="'+routeHash(backKey)+'" data-gallery-return>Back to gallery</a>'+link(i+1,'next')+'</nav>'+footer()+'</div>';
 }
 // One persistent audio hook for subsequent optional soundtrack; no audible autoplay.
 const emit=(name,detail={})=>window.dispatchEvent(new CustomEvent('portfolio:'+name,{detail}));
@@ -229,10 +268,13 @@ function render(){
  clearTimeout(navTimer);navTimer=0;
  let path;
  try{path=decodeURIComponent(location.hash.replace(/^#\/?/,'')).split('?')[0].replace(/\/$/,'')}catch{path=''}
- const slug=path.startsWith('work/')?path.slice(5):null;
+ const parts=path.split('/'),slug=parts[0]==='work'?parts[1]:null;
+ const extra=parts[2]==='video'&&/^\d+$/.test(parts[3])&&P[slug]?.extras?.[Number(parts[3])]?.video?Number(parts[3]):null;
+ const requestedGroup=new URLSearchParams(location.hash.split('?')[1]||'').get('collection')||'';
+ const detailGroup=slug&&P[slug]?groupFor(slug,extra!==null?'identity':requestedGroup):'';
  const archive=archiveRoute(path),archiveKey=archive?.group||'';
  let route=slug&&P[slug]?'work':archive?'archive':['commercial','personal','about','contact'].includes(path)?path:'home';
- const key=route==='work'||route==='archive'?path:route;
+ const key=route==='work'?path+'?collection='+detailGroup:route==='archive'?path:route;
  if(active===key){main.querySelector('.page')?.classList.remove('is-leaving');main.querySelector('.is-selecting')?.classList.remove('is-selecting');pendingRestore=false;return;}
  const prev=active;
  // The one-shot overlay is coordinated with real layout, after rendering.
@@ -245,14 +287,14 @@ function render(){
  pendingRestore=false;
  active=key;
  main.querySelectorAll('video').forEach(v=>v.pause());
- const page=route==='work'?details(slug):route==='archive'?archivePage(archive.cat,archiveKey):route==='about'?about():route==='contact'?contact():landing(route);
+ const page=route==='work'?details(slug,detailGroup,extra):route==='archive'?archivePage(archive.cat,archiveKey):route==='about'?about():route==='contact'?contact():landing(route);
  main.innerHTML=page;
  const themeName=route==='work'?(detailThemes[slug]||P[slug].category):route==='archive'?archive.cat:route;
  const theme=setTheme(themeName);
  cloudFor(route==='archive'?archive.cat:route,slug|| (route==='archive'?archiveKey:null),theme);
  const nav=route==='work'?P[slug].category:route==='archive'?archive.cat:route;
  document.querySelectorAll('[data-nav]').forEach(a=>{if(a.dataset.nav===nav)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- document.title=(route==='home'?'':route==='work'?P[slug].title+' — ':route==='archive'?groupShort[archiveKey]+' — ':route[0].toUpperCase()+route.slice(1)+' — ')+'Pouya Mehrzi';
+ document.title=(route==='home'?'':route==='work'?P[slug].title+(extra!==null?' — '+P[slug].extras[extra].title:'')+' — ':route==='archive'?groupShort[archiveKey]+' — ':route[0].toUpperCase()+route.slice(1)+' — ')+'Pouya Mehrzi';
  if(prev){
   window.scrollTo(0,restoreY);
   if(focusSlug){const a=main.querySelector('[data-card="'+CSS.escape(focusSlug)+'"]');(a||main).focus({preventScroll:true})}else main.focus({preventScroll:true});
@@ -420,6 +462,8 @@ window.addEventListener('resize',()=>{
 window.addEventListener('hashchange',()=>{render();internalNavigation=false});
 window.addEventListener('popstate',()=>{if(!internalNavigation)pendingRestore=true;render()});
 document.addEventListener('click',e=>{
+ const loopButton=e.target.closest('[data-loop]');
+ if(loopButton){const v=loopButton.closest('.video-player').querySelector('video');v.loop=!v.loop;loopButton.setAttribute('aria-pressed',String(v.loop));return;}
  const trigger=e.target.closest('[data-zoom]');
  if(trigger){
   const dlg=$('#lightbox'),i=dlg.querySelector('img');i.src=asset(trigger.dataset.zoom);i.alt=trigger.dataset.alt;dlg.querySelector('.lightbox-title').textContent=trigger.dataset.alt;dlg.classList.remove('natural');dlg.querySelector('.zoom-toggle').textContent='100%';dlg.querySelector('.zoom-toggle').setAttribute('aria-pressed','false');dlg.showModal();return;
@@ -454,6 +498,18 @@ document.addEventListener('click',e=>{
  if(control.classList.contains('project-card'))control.classList.add('is-selecting');
  main.querySelector('.page')?.classList.add('is-leaving');
  navTimer=setTimeout(()=>{navTimer=0;location.hash=href},150);
+});
+const qualitySwaps=new WeakMap();
+main.addEventListener('change',e=>{
+ const select=e.target;if(!select.matches('[data-quality],[data-speed]'))return;
+ const v=select.closest('.video-player').querySelector('video');
+ if(select.matches('[data-speed]')){v.playbackRate=Number(select.value);return;}
+ const previous=qualitySwaps.get(v);
+ const state=previous?.state||{time:v.currentTime,playing:!v.paused,rate:v.playbackRate};
+ if(previous) v.removeEventListener('loadedmetadata',previous.restore);
+ const restore=()=>{qualitySwaps.delete(v);v.playbackRate=Number(v.closest('.video-player').querySelector('[data-speed]').value);try{v.currentTime=Math.min(state.time,v.duration||state.time)}catch{}if(state.playing)v.play().catch(()=>{});};
+ qualitySwaps.set(v,{state,restore});
+ v.addEventListener('loadedmetadata',restore,{once:true});v.src=asset(select.value);v.load();
 });
 const dlg=$('#lightbox');
 dlg.querySelector('.close').addEventListener('click',()=>dlg.close());

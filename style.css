@@ -369,3 +369,41 @@ h1,h2,h3{font-family:Manrope,Inter,sans-serif;letter-spacing:.035em;color:var(--
  #opening.is-running .opening-sliced .opening-original{animation:none;visibility:hidden}
  #opening.is-running .opening-sliced .opening-slice{animation:opening-glyph .70s cubic-bezier(.18,.76,.24,1) var(--glyph-delay) both}
 }
+
+/* V1.1 — minimal supplementary controls and category-aware navigation */
+.detail-gallery-link,.detail-parent{display:inline-flex;align-items:center;gap:9px;color:var(--ink);font-size:max(13px,calc(14 * var(--u)));margin-top:24px;text-decoration:none}
+.detail-gallery-link:hover,.detail-parent:hover{text-decoration:underline;text-underline-offset:4px}
+/* V1.1.1 — unframed, theme-coloured video options */
+.player-options{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px 19px;margin:11px 0 0;color:var(--muted);font-size:max(12px,calc(13 * var(--u)));line-height:1.5}
+.player-options button,.player-options select{font:inherit;color:var(--ink);background:transparent;border:0;border-radius:0;box-shadow:none;cursor:pointer;min-height:32px}
+.player-options .loop-button{display:inline-flex;align-items:center;gap:6px;padding:3px 0;color:var(--muted)}
+.loop-button span{font-size:19px;line-height:1}
+.loop-button::after{content:'';width:5px;height:5px;border-radius:50%;background:transparent;display:inline-block;margin-left:1px;flex:none}
+.player-options .loop-button[aria-pressed="true"]{color:var(--ink)}
+.player-options .loop-button[aria-pressed="true"]::after{background:var(--ink)}
+.player-options .loop-button:hover,.player-options select:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.player-select{display:inline-flex;align-items:center;gap:7px;position:relative}
+.player-select::after{content:'';position:absolute;right:2px;width:5px;height:5px;border-bottom:1px solid var(--ink);border-right:1px solid var(--ink);transform:rotate(45deg) translateY(-2px);pointer-events:none}
+.player-options select{appearance:none;-webkit-appearance:none;padding:4px 16px 4px 0}
+.player-options select:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.related-videos{margin-top:calc(48 * var(--u))}
+.related-videos h2{font-size:max(18px,calc(24 * var(--u)));margin-bottom:18px}
+/* Keep the full artwork: varied width and native aspect ratio, never a horizontal matte. */
+.related-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:clamp(8px,1.05vw,16px);row-gap:clamp(22px,3vw,44px);align-items:start}
+.related-card{grid-column:span 4;display:flex;flex-direction:column;gap:9px;color:var(--ink);font-size:max(13px,calc(15 * var(--u)));min-width:0;overflow-wrap:anywhere}
+.related-card[data-orientation="portrait"]{grid-column:span 2}
+.related-card[data-orientation="square"]{grid-column:span 3}
+.related-grid.is-mixed .related-card:nth-child(3n+2){margin-top:clamp(0px,1.2vw,16px)}
+.related-media{position:relative;overflow:hidden;border-radius:5px;background:transparent}
+.related-media img{width:100%;height:auto;display:block}
+.related-card:hover>span{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:580px){
+ .related-grid{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:7px;row-gap:22px}
+ .related-card,.related-card[data-orientation="square"]{grid-column:span 3}
+ .related-card[data-orientation="portrait"]{grid-column:span 2}
+ .related-grid.is-mixed .related-card:nth-child(3n+2){margin-top:0}
+ .player-options{gap:3px 13px;justify-content:flex-start}
+ .player-select{gap:5px}
+ .player-options button,.player-options select{min-height:36px}
+ .detail-gallery-link{margin-top:19px}
+}
