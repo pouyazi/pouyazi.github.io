@@ -143,12 +143,12 @@ function cardMarkup(c,i,home=false,group=''){
 }
 function landing(route){
  if(route==='home')return '<div class="page editorial home-page" style="--height:2145"><h1 class="sr-only">Selected Work</h1><div class="card-grid home-grid">'+D.home.map((c,i)=>cardMarkup(c,i,true)).join('')+'</div>'+footer(2075)+'</div>';
- const h=route==='commercial'?2270:2260,keys=groupKeys[route];
+ const h=route==='commercial'?2270:2700,keys=groupKeys[route];
  const jumps='<nav class="section-jumps" aria-label="Collections">'+keys.map(k=>'<button type="button" data-jump="'+k+'">'+esc(groupShort[k])+'</button>').join('')+'</nav>';
  return '<div class="page editorial '+route+'-page" style="--height:'+h+'"><h1 class="page-title">'+(route==='commercial'?'Commercial':'Personal')+'</h1>'+jumps+D[route].map((g,n)=>{
   const k=keys[n],more=D.archives[k]?.length>g.cards.length?'<a class="collection-link" href="#/'+route+'/'+k+'">View All '+D.archives[k].length+' <span aria-hidden="true">→</span></a>':'';
   return '<section class="gallery-group" data-group="'+k+'" aria-labelledby="group-'+k+'"><div class="gallery-heading" style="--y:'+g.y+'"><h2 id="group-'+k+'" class="section-heading">'+esc(g.title)+'</h2>'+more+'</div><div class="card-grid">'+g.cards.map((c,i)=>cardMarkup(c,i+n*100,false,k)).join('')+'</div></section>';
- }).join('')+footer(route==='commercial'?2210:2175)+'</div>';
+ }).join('')+footer(route==='commercial'?2210:2615)+'</div>';
 }
 function archivePage(cat,key){
  const cards=D.archives[key],title=D[cat][groupKeys[cat].indexOf(key)].title,label=cat==='commercial'?'Commercial':'Personal';
