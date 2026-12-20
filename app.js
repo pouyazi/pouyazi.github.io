@@ -142,7 +142,7 @@ function cardMarkup(c,i,home=false,group=''){
  return '<a class="project-card" href="'+workHref(p.slug,groupFor(p.slug,group))+'"'+style+' data-card="'+attr(p.slug)+'" data-kind="'+attr(p.kind)+'" aria-label="'+attr([p.title,meta,play?'Video':''].filter(Boolean).join(' · '))+'"><figure><div class="media">'+cardImage(im,p.title,i<3?'fetchpriority="high"':'loading="lazy"',c,home)+'<span class="corner" data-pref="'+attr(c.corner)+'" data-pos="'+attr(c.corner)+'" aria-hidden="true"></span>'+(play?'<span class="play-mark" aria-hidden="true"></span>':'')+'</div><figcaption class="caption"><span class="caption-title">'+esc(p.title)+'</span>'+(meta?'<span class="caption-meta">'+esc(meta)+'</span>':'')+'</figcaption></figure></a>';
 }
 function landing(route){
- if(route==='home')return '<div class="page editorial home-page" style="--height:2145"><h1 class="sr-only">Selected Work</h1><div class="card-grid home-grid">'+D.home.map((c,i)=>cardMarkup(c,i,true)).join('')+'</div>'+footer(2075)+'</div>';
+ if(route==='home')return '<div class="page editorial home-page" style="--height:2151"><h1 class="sr-only">Selected Work</h1><div class="card-grid home-grid">'+D.home.map((c,i)=>cardMarkup(c,i,true)).join('')+'</div>'+footer(2081)+'</div>';
  const h=route==='commercial'?2270:2700,keys=groupKeys[route];
  const jumps='<nav class="section-jumps" aria-label="Collections">'+keys.map(k=>'<button type="button" data-jump="'+k+'">'+esc(groupShort[k])+'</button>').join('')+'</nav>';
  return '<div class="page editorial '+route+'-page" style="--height:'+h+'"><h1 class="page-title">'+(route==='commercial'?'Commercial':'Personal')+'</h1>'+jumps+D[route].map((g,n)=>{
@@ -178,6 +178,14 @@ function relatedVideos(slug,group,extra){
  const reels=['visual-storytelling','characters-and-worlds','graphic-thinking'];
  const family=reels.includes(slug)?reels:group==='storytelling'?[]:(D.archives[group]||[]).map(c=>c.slug);
  const own=entries.filter(e=>e.extra!==extra);
+ /* identity-link */
+ if(group==='identity'&&extra===null&&P[slug].kind!=='video'){
+  for(const c of D.archives.identity){
+   const v=P[c.slug];
+   if(v.identityParent===slug&&v.kind==='video'&&!own.some(e=>e.media.video===v.video))
+    own.push({slug:c.slug,extra:null,title:v.copy==='Logo Motion'?'Logo Motion':v.title,media:v});
+  }
+ }
  const others=family.filter(k=>k!==slug).flatMap(k=>videoEntries(k,group));
  const items=(extra===null&&P[slug].kind!=='video'?own:own.length?own:[...others]).filter(e=>e.slug!==slug||e.extra!==extra);
  if(!items.length)return '';
@@ -241,7 +249,7 @@ function details(slug,requestedGroup='',extra=null){
   boardLabel(p.primaryBoardYear)+'<div class="detail-hero">'+(p.kind==='video'?videoMarkup(p,p.title,group):zoom(fullImage,p.title))+'</div>'+contribution+boardGallery+
   (stillExtras.length?'<div class="detail-more">'+stillExtras.map(e=>'<section><h2>'+esc(e.title)+(e.year&&String(e.year)!==String(p.year)?' · '+esc(e.year):'')+'</h2><div class="detail-hero">'+zoom(e.image,p.title+' — '+e.title,'secondary')+'</div>'+(e.copy?'<p class="detail-copy">'+esc(e.copy)+'</p>':'')+'</section>').join('')+'</div>':'');
  const link=(j,dir)=>order[j]?'<a class="work-step '+dir+'" href="'+workHref(order[j].slug,group,order[j].extra)+'" aria-label="'+(dir==='prev'?'Previous':'Next')+' work: '+attr(order[j].title)+'"><span class="step-label">'+(dir==='prev'?'← Previous':'Next →')+'</span><span class="step-title">'+esc(order[j].title)+'</span></a>':'<span></span>';
- return '<div class="page simple-page detail-page" data-work-slug="'+attr(slug)+'" data-collection="'+attr(group)+'"><a class="breadcrumb" href="'+routeHash(backKey)+'" data-gallery-return>← &nbsp; '+esc(groupShort[group]||p.category)+'</a>'+track+relatedVideos(slug,group,extra)+'<nav class="detail-nav" aria-label="Project navigation">'+link(i-1,'prev')+'<a class="detail-back" href="'+routeHash(backKey)+'" data-gallery-return>Back to gallery</a>'+link(i+1,'next')+'</nav>'+footer()+'</div>';
+ return '<div class="page simple-page detail-page" data-work-slug="'+attr(slug)+'" data-collection="'+attr(group)+'"><a class="breadcrumb" href="'+routeHash(backKey)+'" data-gallery-return>← &nbsp; '+esc(groupShort[group]||p.category)+'</a>'+track+(group==='identity'&&p.identityParent&&P[p.identityParent]?'<a class="detail-parent" href="'+workHref(p.identityParent,group)+'">← '+esc(P[p.identityParent].title)+' · Visual Identity</a>':'')+relatedVideos(slug,group,extra)+'<nav class="detail-nav" aria-label="Project navigation">'+link(i-1,'prev')+'<a class="detail-back" href="'+routeHash(backKey)+'" data-gallery-return>Back to gallery</a>'+link(i+1,'next')+'</nav>'+footer()+'</div>';
 }
 // One persistent audio hook for subsequent optional soundtrack; no audible autoplay.
 const emit=(name,detail={})=>window.dispatchEvent(new CustomEvent('portfolio:'+name,{detail}));
@@ -346,6 +354,65 @@ function resolveCorners(){
 let active='',navTimer=0,pendingRestore=false,internalNavigation=false;
 const navTapTimers=new WeakMap();
 if('scrollRestoration' in history)history.scrollRestoration='manual';
+/* studio05-start */
+var stopStudio;
+function studioLayout(){
+ if(stopStudio)stopStudio();
+ const page=main.querySelector('.page');
+ if(!page)return;
+ const home=page.querySelector('.home-grid'), archive=page.querySelector('.archive-grid'), grid=home||archive;
+ const cards=Array.from(page.querySelectorAll('.project-card')),foot=page.querySelector('.footer');
+ const clean=()=>{if(grid)grid.style.removeProperty('height');
+ for(const c of cards)for(const key of ['grid-area','top','left','width','justify-self'])c.style.removeProperty(key);
+ if(foot)foot.style.removeProperty('top');page.style.removeProperty('height')};
+ function place(){
+  if(!page.isConnected)return;
+  clean();
+  const desktop=!matchMedia("(max-width:1050px)").matches;
+  if(home&&desktop){
+   const u=page.getBoundingClientRect().width/1440, placed=[];
+   const boxes=cards.map(c=>[c.offsetLeft,c.offsetTop,c.offsetWidth,c.offsetHeight]);
+   let floor=0;
+   boxes.forEach(([l,t,w,h],i)=>{
+    const prev=placed.filter(b=>b.l<l+w+18*u&&b.r>l-18*u);
+    if(prev.length){
+     const y=Math.max(...prev.map(b=>b.y));
+     t=Math.max(y+39*u,Math.min(t,y+125*u));
+    }
+    cards[i].style.top=t+'px';placed.push({l,r:l+w,y:t+h});floor=Math.max(floor,t+h);
+   });
+   if(foot&&floor){
+    const y=floor+85*u;foot.style.top=y+'px';page.style.height=(y+foot.offsetHeight+32*u)+'px';
+   }
+  }else if(grid&&cards.length){
+   const css=getComputedStyle(grid),cols=css.gridTemplateColumns.split(' ').length;
+   if(home){
+    for(const c of cards){
+     const img=c.querySelector('img'),r=Number(img.getAttribute('height'))/Number(img.getAttribute('width'));
+     if(r>1.75){
+      c.style.width='min(100%, '+Math.round(Math.max(520,Math.min(760,innerHeight*.85))/r)+'px)';
+      c.style.justifySelf='center';
+     }
+    }
+   }
+   if(cols<2)return;
+   const gap=parseFloat(css.rowGap)||36,ends=Array(cols).fill(0);
+   const heights=cards.map(c=>c.getBoundingClientRect().height);
+   cards.forEach((c,i)=>{
+    let k=i%cols;
+    if(i>=cols&&(archive||ends[k]-Math.min(...ends)>150))k=ends.indexOf(Math.min(...ends));
+    c.style.gridArea='1 / '+(k+1)+' / 2 / '+(k+2);
+    c.style.top=ends[k]+'px';ends[k]+=heights[i]+gap;
+   });
+   grid.style.height=Math.max(0,Math.max(...ends)-gap)+'px';
+  }
+ }
+ window.studioMeasure=place;const watcher=new ResizeObserver(place);
+ cards.forEach(c=>watcher.observe(c));window.addEventListener('resize',place);
+ stopStudio=()=>{watcher.disconnect();window.removeEventListener('resize',place)};
+ place();
+}
+/* studio05-end */
 function render(){
  clearTimeout(navTimer);navTimer=0;
  let path;
@@ -371,7 +438,7 @@ function render(){
  active=key;
  main.querySelectorAll('video').forEach(v=>v.pause());
  const page=route==='work'?details(slug,detailGroup,extra):route==='archive'?archivePage(archive.cat,archiveKey):route==='about'?about():route==='contact'?contact():landing(route);
- resetGalleryLoads();main.innerHTML=page;observeGallery();
+ resetGalleryLoads();main.innerHTML=page;studioLayout();observeGallery();
  const themeName=route==='work'?(detailThemes[slug]||P[slug].category):route==='archive'?archive.cat:route;
  const theme=setTheme(themeName);
  cloudFor(route==='archive'?archive.cat:route,slug|| (route==='archive'?archiveKey:null),theme);
