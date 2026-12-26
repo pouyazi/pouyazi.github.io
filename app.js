@@ -12,22 +12,19 @@ const themes={
  contact:{base:'#fcfaf9',tint:'#fae6da',ink:'#735649',accent:'#b99a89',secondary:'#c2ab9d',fg:'#3b342f',muted:'#6b5b52'}
 };
 const detailThemes={'crimson-dream':'personal','beyond-the-dark':'home','the-trees-dream':'about','nomad-light':'contact','the-wanderer':'home','the-white-guide':'contact','observation':'about','dancing-orbit':'home','floating-in-nothing':'personal','goro':'contact','saffrooni':'commercial','nima-mina':'home','roamerzi':'home'};
-
-
+const personalOrder=[...D.archives.illustrations.map(c=>c.slug),...D.personal[1].cards.map(c=>c.slug),...D.archives['earlier-works'].map(c=>c.slug)];
+const commercialOrder=[...new Set(['characters','storytelling','identity'].flatMap(k=>D.archives[k].map(c=>c.slug)).concat(D.commercial[3].cards.map(c=>c.slug)))];
 const inline=window.PREVIEW_MEDIA || null;
 const thumbnails=window.PORTFOLIO_THUMBNAILS||{},galleryReady=new Set();
 let slowUntil=0;
 function noteSlow(){slowUntil=Date.now()+60000;}
 function tinyFor(url){return thumbnails[url]?.src||'';}
 function retryURL(url){const u=new URL(url,document.baseURI);u.searchParams.set('retry',Date.now().toString(36));return u.href;}
-/* categories07 */const groupKeys=D.studioGroups||{commercial:['characters','storytelling','identity','music-videos'],personal:['illustrations','moving-illustrations','earlier-works']};
+const groupKeys={commercial:['characters','storytelling','identity','music-videos'],personal:['illustrations','moving-illustrations','earlier-works']};
 const groupShort={characters:'Characters',storytelling:'Storytelling',identity:'Identity', 'music-videos':'Music Videos', illustrations:'Illustrations','moving-illustrations':'Moving Illustrations','earlier-works':'Earlier Works'};
 let galleryContext=null;
 const galleryScroll=new Map();
 function isGallery(key){return ['home','personal','commercial'].includes(key)||!!archiveRoute(key)}
-for(const [cat,keys] of Object.entries(groupKeys))keys.forEach((k,i)=>{
- const group=D[cat][i];if(!groupShort[k]||group.renamed)groupShort[k]=group.title;
-});
 function archiveRoute(key){const [cat,group,...extra]=key.split('/');return !extra.length&&groupKeys[cat]?.includes(group)&&D.archives[group]?{cat,group}:null}
 function routeHash(key){return key==='home'?'#/':'#/'+key}
 function galleryLabel(key){return key==='home'?'Selected Work':archiveRoute(key)?groupShort[key.split('/')[1]]:key==='personal'?'Personal':'Commercial'}
@@ -41,8 +38,8 @@ function groupFor(slug,preferred=''){
  const p=P[slug]; if(!p)return '';
  const keys=groupKeys[p.category]||[];
  if(keys.includes(preferred)&&D.archives[preferred]?.some(c=>c.slug===slug))return preferred;
- if(p.back==='Visual Identity & Logo Motion'&&D.archives.identity.some(c=>c.slug===slug))return 'identity';
- if(p.back==='Illustration & Character Design'&&D.archives.characters.some(c=>c.slug===slug))return 'characters';
+ if(p.back==='Visual Identity & Logo Motion')return 'identity';
+ if(p.back==='Illustration & Character Design')return 'characters';
  return keys.find(k=>D.archives[k]?.some(c=>c.slug===slug))||'';
 }
 function workHref(slug,group='',extra=null){
@@ -147,9 +144,9 @@ function cardMarkup(c,i,home=false,group=''){
 function landing(route){
  if(route==='home')return '<div class="page editorial home-page" style="--height:2151"><h1 class="sr-only">Selected Work</h1><div class="card-grid home-grid">'+D.home.map((c,i)=>cardMarkup(c,i,true)).join('')+'</div>'+footer(2081)+'</div>';
  const h=route==='commercial'?2270:2700,keys=groupKeys[route];
- const jumps='<nav class="section-jumps" aria-label="Collections">'+keys.filter(k=>D.archives[k].length).map(k=>'<button type="button" data-jump="'+k+'">'+esc(groupShort[k])+'</button>').join('')+'</nav>';
+ const jumps='<nav class="section-jumps" aria-label="Collections">'+keys.map(k=>'<button type="button" data-jump="'+k+'">'+esc(groupShort[k])+'</button>').join('')+'</nav>';
  return '<div class="page editorial '+route+'-page" style="--height:'+h+'"><h1 class="page-title">'+(route==='commercial'?'Commercial':'Personal')+'</h1>'+jumps+D[route].map((g,n)=>{
-  const k=keys[n];if(!D.archives[k].length)return '';const more=D.archives[k]?.length>g.cards.length?'<a class="collection-link" href="#/'+route+'/'+k+'">View All '+D.archives[k].length+' <span aria-hidden="true">→</span></a>':'';
+  const k=keys[n],more=D.archives[k]?.length>g.cards.length?'<a class="collection-link" href="#/'+route+'/'+k+'">View All '+D.archives[k].length+' <span aria-hidden="true">→</span></a>':'';
   return '<section class="gallery-group" data-group="'+k+'" aria-labelledby="group-'+k+'"><div class="gallery-heading" style="--y:'+g.y+'"><h2 id="group-'+k+'" class="section-heading">'+esc(g.title)+'</h2>'+more+'</div><div class="card-grid">'+g.cards.map((c,i)=>cardMarkup(c,i+n*100,false,k)).join('')+'</div></section>';
  }).join('')+footer(route==='commercial'?2210:2615)+'</div>';
 }
@@ -205,7 +202,7 @@ function relatedVideos(slug,group,extra){
 // Keep the image viewer and the project page in the same discipline and order.
 function projectForGroup(slug,group){
  const p=P[slug];
- if(slug==='goro'&&group==='characters'&&p.extras?.[0]){
+ if(slug==='goro'&&group==='characters'){
   const character=p.extras[0];
   return {...p,meta:'Character Design',image:character.image,copy:character.copy,credits:'',extras:[{title:'Visual Identity',image:p.image,copy:p.copy+' · '+p.credits},...p.extras.slice(1).filter(e=>!e.video)]};
  }
@@ -372,53 +369,6 @@ function studioLayout(){
   if(!page.isConnected)return;
   clean();
   const desktop=!matchMedia("(max-width:1050px)").matches;
-  const jumps=page.querySelector('.section-jumps');
-  if(jumps){
-   const u=page.getBoundingClientRect().width/1440;
-   jumps.style.maxWidth=desktop?(777*u)+'px':'100%';
-   for(const btn of jumps.children)btn.style.cssText='white-space:normal;overflow-wrap:anywhere;max-width:100%';
-   let y=Math.max(160*u,jumps.offsetTop+jumps.offsetHeight+32*u);
-   for(const section of page.querySelectorAll('.gallery-group')){
-    const head=section.querySelector('.gallery-heading'),title=head.querySelector('h2');
-    title.style.cssText='white-space:normal;overflow-wrap:anywhere';
-    const k=section.dataset.group,cat=page.classList.contains('personal-page')?'personal':'commercial';
-    const r=D[cat][groupKeys[cat].indexOf(k)];
-    head.style.top=desktop?y+'px':'';
-    const list=[...section.querySelectorAll('.project-card')];
-    if(!desktop){
-     const wrap=section.querySelector('.card-grid');wrap.style.height='';
-     if(r.flex&&list.length===1){
-      list[0].style.gridArea='1 / 1 / 2 / -1';
-      list[0].style.width='min(100%, 530px)';list[0].style.justifySelf='center';
-     }else if(r.flex&&getComputedStyle(wrap).gridTemplateColumns.split(' ').length===2&&k!=='storytelling'&&k!=='music-videos'){
-      const ends=[0,0],gap=parseFloat(getComputedStyle(wrap).rowGap)||36;
-      list.forEach(c=>{let col=ends[0]<=ends[1]?0:1;c.style.gridArea='1 / '+(col+1)+' / 2 / '+(col+2);c.style.top=ends[col]+'px';ends[col]+=c.offsetHeight+gap});
-      if(list.length)wrap.style.height=(Math.max(...ends)-gap)+'px';
-     }
-     continue;
-    }
-    const start=y+head.offsetHeight+34*u,boxes=[];
-    let bottom=start;
-    const n=Math.min(3,list.length),w=Math.min(480,(1032-32*(n-1))/n)*u;
-    const ends=Array(n).fill(start);
-    list.forEach((c,i)=>{
-     let top;
-     if(r.flex){
-      const col=ends.indexOf(Math.min(...ends));
-      top=ends[col];c.style.width=w+'px';c.style.left=(330*u+col*(w+32*u))+'px';
-      ends[col]=top+c.offsetHeight+44*u;
-     }else{
-      top=Math.max(start,y+(r.cards[i].y-r.y)*u);
-      for(const b of boxes)if(c.offsetLeft<b.right&&c.offsetLeft+c.offsetWidth>b.left)top=Math.max(top,b.end+23*u);
-     }
-     c.style.top=top+'px';bottom=Math.max(bottom,top+c.offsetHeight);
-     boxes.push({left:c.offsetLeft,right:c.offsetLeft+c.offsetWidth,end:top+c.offsetHeight});
-    });
-    y=bottom+70*u;
-   }
-   if(desktop&&foot){foot.style.top=y+'px';page.style.height=(y+foot.offsetHeight+36*u)+'px'}
-   return;
-  }
   if(home&&desktop){
    const u=page.getBoundingClientRect().width/1440, placed=[];
    const boxes=cards.map(c=>[c.offsetLeft,c.offsetTop,c.offsetWidth,c.offsetHeight]);
